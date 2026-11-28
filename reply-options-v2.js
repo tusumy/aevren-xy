@@ -165,7 +165,7 @@
       .map(m=>String(m.content||""))
       .join("\n");
 
-    if(systemText.includes("⟦opts"))return priorFetch(input,init);
+    if(systemText.includes("⟦opts")||systemText.includes("【独立场景：禁用快捷回复】"))return priorFetch(input,init);
 
     const messages=payload.messages.map(m=>({...m}));
     const si=messages.findIndex(m=>m?.role==="system");
