@@ -3,6 +3,7 @@
 "use strict";
 const C=window.xyCreative;if(!C)return;
 const {esc}=C;
+const clean=value=>String(value??"").replace(/(?:⟦|\[\[)opts[\s\S]*?(?:⟧|\]\]|$)/gi,"").trim();
 const host=document.querySelector("#panelBody"),panel=document.querySelector("#panel");
 let active="",busy=false,formBook="",selectedIds=[],notice="",apiBindingsOpen=false;
 function chips(ids){return '<div class="xy-c-roles">'+C.chars().map(x=>'<label><input data-group-member type="checkbox" value="'+esc(x.id)+'" '+(ids.includes(String(x.id))?"checked":"")+'><span>'+esc(x.name)+'</span></label>').join("")+'</div>'}
@@ -49,7 +50,7 @@ function conversation(g){
  '<div class="xy-c-hero"><small>GROUP ROOM'+(book?" · "+esc(book.title):"")+'</small><h2>'+esc(g.title)+'</h2><p>'+esc(C.names(g.characterIds))+' · 独立聊天记录</p></div>'+
  apiControls(g)+
  '<div class="xy-c-dialogue" id="xyGmessages" role="log" aria-live="polite">'+(g.messages||[]).map(m=>
- '<article class="xy-c-speech '+(m.role==="user"?"mine":"")+'"><small>'+esc(m.role==="user"?"我":m.name||C.names([m.characterId]))+'</small><p>'+esc(m.text)+'</p></article>').join("")+'</div>'+
+ '<article class="xy-c-speech '+(m.role==="user"?"mine":"")+'"><small>'+esc(m.role==="user"?"我":m.name||C.names([m.characterId]))+'</small><p>'+esc(m.role==="user"?m.text:clean(m.text))+'</p></article>').join("")+'</div>'+
  '<div class="xy-c-send"><textarea id="xyGinput" rows="3" maxlength="5000" placeholder="对大家说点什么……" '+(busy?"disabled":"")+'></textarea>'+
  '<button data-g="send" '+(busy?"disabled":"")+'>'+(busy?"角色正在回复…":"发送消息")+'</button></div>'+
  '<small class="xy-c-note">每名角色独立请求各自绑定的模型；没绑定则使用默认接口。不会发送到外部群聊。</small>';
@@ -73,8 +74,8 @@ async function reply(g,ch){
  const url=window.AevrenApiCompat?.completeChatEndpoint?.(ep.base)||String(ep.base).replace(/\/$/,"")+"/chat/completions";
  const world=C.book(g.bookId)?.world||"";
  const globalSystem=window.xyIsCharacterSystem?.(ep.system)?"":ep.system||"";
- const system=[globalSystem,ch.system||"","你仅扮演群聊中的「"+ch.name+"」。使用第一人称自然交流。其他人的发言是上下文，不能替他们说话，不能编造别人的回复。",world?"故事背景：\n"+world.slice(0,16000):""].filter(Boolean).join("\n\n");
- const messages=[{role:"system",content:system},...(g.messages||[]).slice(-36).map(m=>({role:m.role==="user"?"user":"assistant",content:(m.role==="user"?"用户":m.name||C.names([m.characterId]))+"："+m.text})),{role:"user",content:"请以「"+ch.name+"」的身份自然回应群聊刚才的话。只写你自己的发言。"}];
+ const system=["【独立场景：禁用快捷回复】只输出群聊发言，不生成快捷回复标记。",globalSystem,ch.system||"","你仅扮演群聊中的「"+ch.name+"」。使用第一人称自然交流。其他人的发言是上下文，不能替他们说话，不能编造别人的回复。",world?"故事背景：\n"+world.slice(0,16000):""].filter(Boolean).join("\n\n");
+ const messages=[{role:"system",content:system},...(g.messages||[]).slice(-36).map(m=>({role:m.role==="user"?"user":"assistant",content:(m.role==="user"?"用户":m.name||C.names([m.characterId]))+"："+(m.role==="user"?m.text:clean(m.text))})),{role:"user",content:"请以「"+ch.name+"」的身份自然回应群聊刚才的话。只写你自己的发言。"}];
  const payload={model,stream:false,temperature:Number(ep.temperature??0.8),messages};
  if(Number(ep.maxTokens)>0)payload.max_tokens=Number(ep.maxTokens);
  const headers={"Content-Type":"application/json",Accept:"application/json"};
@@ -84,7 +85,7 @@ async function reply(g,ch){
  const data=await response.json();let content=data?.choices?.[0]?.message?.content??data?.choices?.[0]?.text??data?.output_text;
  if(Array.isArray(content))content=content.map(x=>x?.text||"").join(" ");
  if(!String(content||"").trim())throw Error("接口没有返回可用的文字");
- return String(content).trim();
+ return clean(content);
 }
 async function send(){
  if(busy)return;let g=C.group(active),text=host.querySelector("#xyGinput")?.value.trim();
