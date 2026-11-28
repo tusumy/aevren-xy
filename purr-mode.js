@@ -126,11 +126,12 @@
       "";
   }
 
+  const cleanSocial=value=>String(value??"").replace(/(?:⟦|\[\[)opts[\s\S]*?(?:⟧|\]\]|$)/gi,"").trim();
   async function askModel(prompt,systemText){
     const ep=activeEndpoint();
     if(!ep?.base||!ep?.model)throw new Error("先在接口设置里选择聊天模型");
     const role=window.xyCurrentCharacter?.();
-    const sys=[typeof role?.system==="string"?role.system:ep.system,systemText].filter(Boolean).join("\n\n");
+    const sys=["【独立场景：禁用快捷回复】只输出正文，不生成快捷回复标记。",typeof role?.system==="string"?role.system:ep.system,systemText].filter(Boolean).join("\n\n");
     const payload={model:ep.model,stream:false,temperature:Math.max(0,Math.min(1.2,Number(ep.temperature)||0.8)),max_tokens:360,
       messages:[{role:"system",content:sys},{role:"user",content:prompt}]};
     const routed=window.xyApiHub
@@ -141,7 +142,7 @@
     if(!response.ok||data.error)throw new Error(String(data?.error?.message||"HTTP "+response.status));
     const v=data?.choices?.[0]?.message?.content??data?.choices?.[0]?.text??data?.output_text??data?.content??data?.reply??"";
     let answer=typeof v==="string"?v:Array.isArray(v)?v.map(x=>x?.text||"").join(""):"";
-    return answer.replace(/^["“”\s]+|["“”\s]+$/g,"").trim();
+    return cleanSocial(answer).replace(/^["“”\s]+|["“”\s]+$/g,"").trim();
   }
   function recentContext(){
     return (chat()?.messages||[]).filter(m=>["user","assistant"].includes(m?.role)&&!m.localOnly)
@@ -189,8 +190,8 @@
     if(!feed)return;
     feed.innerHTML=posts.length?posts.map(post=>{
       const name=post.author==="ai"?escapeHtml(post.authorName||"玄砚"):"你";
-      const comments=(post.comments||[]).map(x=>'<div class="xy-purr-comment"><b>'+escapeHtml(x.author==="ai"?(x.authorName||post.authorName||"玄砚"):"你")+'</b> '+escapeHtml(x.text)+'</div>').join("");
-      return '<article class="xy-purr-post" data-purr-id="'+escapeHtml(post.id)+'"><div class="xy-purr-post-head"><b>'+name+'</b><time>'+escapeHtml(timestamp(post.at))+'</time></div><div class="xy-purr-post-text">'+escapeHtml(post.text)+'</div><div class="xy-purr-post-actions"><button type="button" data-purr-action="like">'+((post.likes||[]).includes("user")?"已赞":"赞")+'</button><button type="button" data-purr-action="comment">评论</button>'+(post.author==="user"?'<button type="button" data-purr-action="ask">让TA回复</button>':'')+'</div>'+(comments?'<div class="xy-purr-comments">'+comments+'</div>':'')+'<form class="xy-purr-comment-form" hidden><input maxlength="180" placeholder="写一条评论…" aria-label="评论内容"><button type="submit">发送</button></form></article>';
+      const comments=(post.comments||[]).map(x=>'<div class="xy-purr-comment"><b>'+escapeHtml(x.author==="ai"?(x.authorName||post.authorName||"玄砚"):"你")+'</b> '+escapeHtml(x.author==="ai"?cleanSocial(x.text):x.text)+'</div>').join("");
+      return '<article class="xy-purr-post" data-purr-id="'+escapeHtml(post.id)+'"><div class="xy-purr-post-head"><b>'+name+'</b><time>'+escapeHtml(timestamp(post.at))+'</time></div><div class="xy-purr-post-text">'+escapeHtml(post.author==="ai"?cleanSocial(post.text):post.text)+'</div><div class="xy-purr-post-actions"><button type="button" data-purr-action="like">'+((post.likes||[]).includes("user")?"已赞":"赞")+'</button><button type="button" data-purr-action="comment">评论</button>'+(post.author==="user"?'<button type="button" data-purr-action="ask">让TA回复</button>':'')+'</div>'+(comments?'<div class="xy-purr-comments">'+comments+'</div>':'')+'<form class="xy-purr-comment-form" hidden><input maxlength="180" placeholder="写一条评论…" aria-label="评论内容"><button type="submit">发送</button></form></article>';
     }).join(""):'<p class="xy-purr-empty">这里还没动态。可以自己写一条，或者让玄砚先发。</p>';
   }
   function openMoments(){
