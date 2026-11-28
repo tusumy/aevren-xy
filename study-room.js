@@ -14,7 +14,7 @@ const load=()=>{
 };
 function book(db,who=id()){
   if(!db.byCharacter[who]||typeof db.byCharacter[who]!=="object")db.byCharacter[who]=blank();
-  const b=db.byCharacter[who];b.lore=arr(b.lore);b.chapters=arr(b.chapters);b.preset=b.preset||blank().preset;
+  const b=db.byCharacter[who];b.lore=arr(b.lore).filter(x=>x&&typeof x==="object");b.chapters=arr(b.chapters).filter(x=>x&&typeof x==="object");b.preset=b.preset||blank().preset;
   return b;
 }
 const currentBook=()=>book(load());
@@ -48,7 +48,7 @@ function draw(){
   const activeChat=typeof chat==="function"?chat():null;
   const lastUser=[...(activeChat?.messages||[])].reverse().find(m=>m?.role==="user")?.text||"";
   const recent=(activeChat?.messages||[]).slice(-8).map(m=>String(m?.text||"").slice(0,350)).join("\n");
-  const preview=context({characterId:id(),chatId:activeChat?.id,query:lastUser,recent});
+  let preview="";try{preview=context({characterId:id(),chatId:activeChat?.id,query:lastUser,recent})}catch(e){console.warn("Study preview",e)}
   const bindingNote=c.name&&c.name!==charName()?"已导入「"+c.name+"」角色卡，但当前聊天角色仍是「"+charName()+"」。两边设定可能冲突；角色名不会自动修改。":"当前聊天绑定「"+charName()+"」，本书房只供这个角色使用。";
   const counts={
     greetings:[c.first_mes,...arr(c.alternate_greetings)].filter(Boolean).length,
@@ -64,7 +64,7 @@ function draw(){
     '<strong>'+escape(charName())+'的故事档案</strong>'+
     '<p>'+escape(bindingNote)+'</p>'+
     '<span class="xy-study-hero-art" aria-hidden="true"></span></section>';
-  const roles=arr(window.xyStudyCharacters?.());
+  const roles=arr(window.xyStudyCharacters?.()).filter(x=>x&&typeof x==="object");
   const registered=new Set(roles.map(x=>x.id));
   const archives=Object.entries(load().byCharacter||{}).filter(([key,entry])=>!registered.has(key)&&entry&&typeof entry==="object");
   const shelf='<section class="study-role-shelf" aria-label="书房人物目录">'+
