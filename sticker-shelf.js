@@ -244,12 +244,13 @@ function renderGrid(){
   }
   hydrateRendered(grid);
 }
-function close(){if(overlay)overlay.hidden=true}
-function open(){if(!overlay)return;overlay.hidden=false;overlay.querySelector("#xyStickerSearch").value="";query="";renderGrid()}
+let pickTarget=null;
+function close(){pickTarget=null;if(overlay)overlay.hidden=true}
+function open(target){pickTarget=typeof target==="function"?target:null;if(!overlay)return;overlay.hidden=false;overlay.querySelector("#xyStickerSearch").value="";query="";renderGrid()}
 function sendSticker(id){
   const item=cache.get(id);
   if(!item)return;
-  const commit=window.xySendStickerMessage;
+  const commit=pickTarget||window.xySendStickerMessage;
   if(typeof commit!=="function"){
     toast("发送功能未加载，请刷新页面后重试");
     return;
