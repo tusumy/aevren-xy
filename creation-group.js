@@ -44,21 +44,22 @@ function apiControls(g){
  return '<details class="xy-g-api" '+(apiBindingsOpen?'open':'')+'><summary>角色 API 绑定 <span>每个角色可用不同接口和模型</span></summary>'+
  '<div class="xy-g-api-list">'+rows+'</div><p class="xy-c-note">只影响本群聊。未单独指定的角色使用当前默认接口；API 密钥仍保存在原接口设置中。</p></details>';
 }
+function bubble(m){const name=m.role==="user"?"我":m.name||C.names([m.characterId]);const body=m.role==="user"?m.text:clean(m.text);return '<article class="xy-c-speech '+(m.role==="user"?"mine":"")+'"><span class="xy-g-avatar">'+esc(name.slice(0,1))+'</span><div class="xy-g-bubble"><small>'+esc(name)+' · '+esc(m.at?new Date(m.at).toLocaleTimeString("zh-CN",{hour:"2-digit",minute:"2-digit"}):"")+'</small><p>'+(window.xyStickerShelf?.renderText(body)??esc(body))+'</p></div></article>'}
 function conversation(g){
  const book=C.book(g.bookId);
  return '<div class="xy-c-head"><button data-g="shelf">← 书架</button><button class="warning" data-g="remove">删除群聊</button></div>'+
- '<div class="xy-c-hero"><small>GROUP ROOM'+(book?" · "+esc(book.title):"")+'</small><h2>'+esc(g.title)+'</h2><p>'+esc(C.names(g.characterIds))+' · 独立聊天记录</p></div>'+
+ '<div class="xy-c-hero xy-g-compact"><small>GROUP ROOM'+(book?" · "+esc(book.title):"")+'</small><h2>'+esc(g.title)+'</h2><p>'+esc(C.names(g.characterIds))+' · 独立聊天记录</p></div>'+
  apiControls(g)+
  '<div class="xy-c-dialogue" id="xyGmessages" role="log" aria-live="polite">'+(g.messages||[]).map(m=>
- '<article class="xy-c-speech '+(m.role==="user"?"mine":"")+'"><small>'+esc(m.role==="user"?"我":m.name||C.names([m.characterId]))+'</small><p>'+esc(m.role==="user"?m.text:clean(m.text))+'</p></article>').join("")+'</div>'+
- '<div class="xy-c-send"><textarea id="xyGinput" rows="3" maxlength="5000" placeholder="对大家说点什么……" '+(busy?"disabled":"")+'></textarea>'+
+ bubble(m)).join("")+'</div>'+
+ '<div class="xy-c-send"><button data-g="sticker" aria-label="表情包" '+(busy?'disabled':'')+'>☺</button><textarea id="xyGinput" rows="1" maxlength="5000" placeholder="对大家说点什么……" '+(busy?"disabled":"")+'></textarea>'+
  '<button data-g="send" '+(busy?"disabled":"")+'>'+(busy?"角色正在回复…":"发送消息")+'</button></div>'+
  '<small class="xy-c-note">每名角色独立请求各自绑定的模型；没绑定则使用默认接口。不会发送到外部群聊。</small>';
 }
 function render(){
  const g=C.group(active);
  host.innerHTML='<div id="xyCreativeGroup">'+(notice?'<p class="xy-c-error">'+esc(notice)+'</p>':"")+(g?conversation(g):composer())+'</div>';notice="";
- host.querySelector("#xyGmessages")?.scrollTo(0,999999);
+ host.querySelector("#xyGmessages")?.scrollTo(0,999999);window.xyStickerShelf?.hydrateRendered(host);
 }
 function show(id=""){
  active=id;apiBindingsOpen=false;panel.classList.add("xy-creative-panel","open");
@@ -74,8 +75,10 @@ async function reply(g,ch){
  const url=window.AevrenApiCompat?.completeChatEndpoint?.(ep.base)||String(ep.base).replace(/\/$/,"")+"/chat/completions";
  const world=C.book(g.bookId)?.world||"";
  const globalSystem=window.xyIsCharacterSystem?.(ep.system)?"":ep.system||"";
- const system=["【独立场景：禁用快捷回复】只输出群聊发言，不生成快捷回复标记。",globalSystem,ch.system||"","你仅扮演群聊中的「"+ch.name+"」。使用第一人称自然交流。其他人的发言是上下文，不能替他们说话，不能编造别人的回复。",world?"故事背景：\n"+world.slice(0,16000):""].filter(Boolean).join("\n\n");
+ await window.xyStickerShelf?.ready?.();
+ const system=[window.xyStickerShelf?.context(ch.id),"【独立场景：禁用快捷回复】只输出群聊发言，不生成快捷回复标记。",globalSystem,ch.system||"","你仅扮演群聊中的「"+ch.name+"」。使用第一人称自然交流。其他人的发言是上下文，不能替他们说话，不能编造别人的回复。",world?"故事背景：\n"+world.slice(0,16000):""].filter(Boolean).join("\n\n");
  const messages=[{role:"system",content:system},...(g.messages||[]).slice(-36).map(m=>({role:m.role==="user"?"user":"assistant",content:(m.role==="user"?"用户":m.name||C.names([m.characterId]))+"："+(m.role==="user"?m.text:clean(m.text))})),{role:"user",content:"请以「"+ch.name+"」的身份自然回应群聊刚才的话。只写你自己的发言。"}];
+ window.xyStickerShelf?.expandHistory(messages);
  const payload={model,stream:false,temperature:Number(ep.temperature??0.8),messages};
  if(Number(ep.maxTokens)>0)payload.max_tokens=Number(ep.maxTokens);
  const headers={"Content-Type":"application/json",Accept:"application/json"};
@@ -85,10 +88,10 @@ async function reply(g,ch){
  const data=await response.json();let content=data?.choices?.[0]?.message?.content??data?.choices?.[0]?.text??data?.output_text;
  if(Array.isArray(content))content=content.map(x=>x?.text||"").join(" ");
  if(!String(content||"").trim())throw Error("接口没有返回可用的文字");
- return clean(content);
+ return window.xyStickerShelf?.normalizeReply(clean(content),ch.id)??clean(content);
 }
-async function send(){
- if(busy)return;let g=C.group(active),text=host.querySelector("#xyGinput")?.value.trim();
+async function send(sticker){
+ if(busy)return;let g=C.group(active),text=typeof sticker==="string"?sticker:host.querySelector("#xyGinput")?.value.trim();
  if(!g||!text)return;g.messages??=[];
  g.messages.push({id:C.id(),role:"user",text:text.slice(0,5000),at:Date.now()});C.saveGroup(g);
  busy=true;render();
@@ -132,9 +135,11 @@ host?.addEventListener("click",e=>{
   C.saveGroup(item);return show(item.id);
  }
  if(task==="remove"){if(!confirm("删除这段群聊及全部发言？"))return;C.drop(C.G,active);active="";return window.xyCreativeLibrary?.open()}
+ if(task==="sticker"){if(!busy)window.xyStickerShelf?.open(id=>{if(busy||!C.group(active)||!host.querySelector("#xyGmessages"))return false;void send("[sticker:"+id+"]");return true});return}
  if(task==="send")send();
 });
 const oldOpen=openPanel;
 openPanel=function(type){if(type==="groupchat")return show();return oldOpen(type)};
+const style=document.createElement("style");style.textContent=`#xyCreativeGroup .xy-g-compact{padding:8px 12px;margin:0;background:transparent}#xyCreativeGroup .xy-g-compact small{display:none}#xyCreativeGroup .xy-g-compact h2{font-size:17px;margin:0}#xyCreativeGroup .xy-g-compact p{font-size:11px;margin:3px 0}#xyCreativeGroup .xy-c-dialogue{min-height:42vh;max-height:58vh;overflow:auto;padding:12px 4px;display:flex;flex-direction:column;gap:14px}#xyCreativeGroup .xy-c-speech{display:flex;align-items:flex-start;gap:8px;background:none;border:0;padding:0;max-width:100%;width:100%}#xyCreativeGroup .xy-c-speech.mine{flex-direction:row-reverse}#xyCreativeGroup .xy-g-avatar{width:32px;height:32px;border-radius:11px;display:grid;place-items:center;background:#dce9dc;color:#385b46;flex:none}#xyCreativeGroup .xy-g-bubble{max-width:78%;min-width:0}#xyCreativeGroup .xy-g-bubble small{display:block;font-size:10px;opacity:.7;margin-bottom:4px}#xyCreativeGroup .mine .xy-g-bubble small{text-align:right}#xyCreativeGroup .xy-g-bubble p{margin:0;padding:10px 12px;border-radius:4px 14px 14px 14px;background:var(--assistant-bubble,#edf2eb);color:var(--text,#344739);white-space:pre-wrap;overflow-wrap:anywhere}#xyCreativeGroup .mine .xy-g-bubble p{border-radius:14px 4px 14px 14px;background:var(--user-bubble,#dcebd8)}#xyCreativeGroup .xy-sticker-inline{max-width:120px;max-height:140px;object-fit:contain;display:block}#xyCreativeGroup .xy-c-send{display:flex;align-items:center;gap:6px;position:sticky;bottom:0}#xyCreativeGroup .xy-c-send textarea{flex:1;min-width:0;min-height:42px}#xyCreativeGroup .xy-c-send button{flex:none;width:auto;padding:10px}#xyCreativeGroup .xy-c-send + small{display:none}`;document.head.appendChild(style);
 window.xyCreativeGroup={open:show,newGroup,endpointFor};
 })();
