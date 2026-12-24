@@ -135,6 +135,11 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(nativeCallBridge!!, "AevrenCallNative")
         captureNativeCallIntent(intent)
         webView.webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                nativeSiwcBridge?.suspendForNavigation()
+                super.onPageStarted(view, url, favicon)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val allowed = uri.scheme == "https" &&
