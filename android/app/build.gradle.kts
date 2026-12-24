@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.aevren.xy"
+        applicationId = "com.aevren.xy.gpt"
         minSdk = 26
         targetSdk = 35
 
@@ -30,3 +30,12 @@ android {
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
+
+val bundledWeb = tasks.register<Copy>("bundleGptWeb") {
+    from(rootProject.projectDir.parentFile) {
+        include("*.html", "*.js", "*.css", "*.svg", "*.json", "*.png", "*.jpg", "*.webp", "*.woff*", "assets/**", "fonts/**", "images/**", "vendor/**")
+    }
+    into(layout.buildDirectory.dir("generated/gptWeb"))
+}
+android.sourceSets.getByName("main").assets.srcDir(layout.buildDirectory.dir("generated/gptWeb"))
+tasks.named("preBuild").configure { dependsOn(bundledWeb) }

@@ -26,6 +26,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceResponse
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -50,7 +51,7 @@ import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
     companion object {
-        private const val HOME = "https://tusumy.github.io/aevren-xy/"
+        private const val HOME = "https://appassets.androidplatform.net/aevren-xy/"
         private const val FILE_CHOOSER = 7001
         const val AUDIO_PERMISSION = 7002
         const val VOICE_RECOGNIZER = 7003
@@ -67,6 +68,7 @@ class MainActivity : Activity() {
     private var pendingAudioPermission: PermissionRequest? = null
     private var nativeVoiceBridge: NativeVoiceBridge? = null
     private var nativeCallBridge: NativeCallBridge? = null
+    private var nativeSiwcBridge: NativeSiwcBridge? = null
     private var pendingNativeCallPayload: String? = null
 
     private val http = OkHttpClient.Builder()
@@ -123,6 +125,8 @@ class MainActivity : Activity() {
         installImeInsetBridge()
 
         webView.addJavascriptInterface(NativeHttpBridge(webView, http), "AevrenNative")
+        nativeSiwcBridge = NativeSiwcBridge(this, webView, http)
+        webView.addJavascriptInterface(nativeSiwcBridge!!, "AevrenSiwcNative")
         // WebView runs under a Light Android Activity theme. Read the actual
         // OS night mode, rather than trusting prefers-color-scheme inside it.
         webView.addJavascriptInterface(NativeAppearanceBridge(this), "AevrenAppearanceNative")
@@ -132,11 +136,38 @@ class MainActivity : Activity() {
         webView.addJavascriptInterface(nativeCallBridge!!, "AevrenCallNative")
         captureNativeCallIntent(intent)
         webView.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val uri = request.url
+                if (uri.scheme != "https" || uri.host != "appassets.androidplatform.net") return null
+                val path = uri.path.orEmpty().removePrefix("/aevren-xy/")
+                val name = path.ifBlank { "index.html" }
+                if (!uri.path.orEmpty().startsWith("/aevren-xy/") || name.split('/').any { it == ".." || it == "." }) return WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), null)
+                val mime = when (name.substringAfterLast('.')) {
+                    "html" -> "text/html"
+                    "js" -> "application/javascript"
+                    "css" -> "text/css"
+                    "json" -> "application/json"
+                    "svg" -> "image/svg+xml"
+                    "woff2" -> "font/woff2"
+                    else -> android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.')) ?: "application/octet-stream"
+                }
+                return try {
+                    WebResourceResponse(mime, if (mime.startsWith("text/") || mime.startsWith("application/")) "UTF-8" else null, assets.open(name))
+                } catch (_: Exception) {
+                    WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), null)
+                }
+            }
+
+            override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
+                nativeSiwcBridge?.suspendForNavigation()
+                super.onPageStarted(view, url, favicon)
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 val allowed = uri.scheme == "https" &&
-                    uri.host == "tusumy.github.io" &&
-                    (uri.path ?: "/").startsWith("/aevren-xy")
+                    uri.host == "appassets.androidplatform.net" &&
+                    (uri.path ?: "/").startsWith("/aevren-xy/")
                 if (allowed) return false
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
                 return true
@@ -148,6 +179,7 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
+                nativeSiwcBridge?.inject()
                 checkStartupReady()
                 applyImmersiveUi()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

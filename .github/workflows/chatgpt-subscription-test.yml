@@ -1,0 +1,28 @@
+name: ChatGPT Subscription Checks
+
+on:
+  pull_request:
+    paths:
+      - 'chatgpt-subscription.js'
+      - 'tests/chatgpt-subscription.test.cjs'
+      - 'android/app/src/main/java/com/aevren/xy/NativeSiwcBridge.kt'
+      - '.github/workflows/chatgpt-subscription-test.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'chatgpt-subscription.js'
+      - 'tests/chatgpt-subscription.test.cjs'
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check chatgpt-subscription.js
+      - run: node --test tests/chatgpt-subscription.test.cjs
