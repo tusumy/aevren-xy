@@ -71,7 +71,10 @@
     let routes=group?orderedCandidates(group,stickyId||primary.id):[];
     // A manually typed model is valid even if the catalog is empty.
     if(!routes.some(x=>x.endpoint.id===primary.id))routes.unshift({endpoint:primary,model:payload.model});
-    routes=routes.filter((x,i,arr)=>arr.findIndex(y=>y.endpoint.id===x.endpoint.id)===i);
+    // ChatGPT-plan requests must go through the native OAuth transport, never
+    // through generic API-key failover or ordinary browser fetch.
+    routes=routes.filter(x=>x.endpoint.id!=="xy-chatgpt-subscription")
+      .filter((x,i,arr)=>arr.findIndex(y=>y.endpoint.id===x.endpoint.id)===i);
     let lastResponse=null,lastError=null;
     for(let i=0;i<routes.length;i++){
       const {endpoint:ep,model}=routes[i];
