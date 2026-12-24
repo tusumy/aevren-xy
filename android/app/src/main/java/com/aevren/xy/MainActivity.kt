@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private var pendingAudioPermission: PermissionRequest? = null
     private var nativeVoiceBridge: NativeVoiceBridge? = null
     private var nativeCallBridge: NativeCallBridge? = null
+    private var nativeSiwcBridge: NativeSiwcBridge? = null
     private var pendingNativeCallPayload: String? = null
 
     private val http = OkHttpClient.Builder()
@@ -123,6 +124,8 @@ class MainActivity : Activity() {
         installImeInsetBridge()
 
         webView.addJavascriptInterface(NativeHttpBridge(webView, http), "AevrenNative")
+        nativeSiwcBridge = NativeSiwcBridge(this, webView, http)
+        webView.addJavascriptInterface(nativeSiwcBridge!!, "AevrenSiwcNative")
         // WebView runs under a Light Android Activity theme. Read the actual
         // OS night mode, rather than trusting prefers-color-scheme inside it.
         webView.addJavascriptInterface(NativeAppearanceBridge(this), "AevrenAppearanceNative")
@@ -148,6 +151,7 @@ class MainActivity : Activity() {
 
             override fun onPageFinished(view: WebView, url: String) {
                 super.onPageFinished(view, url)
+                nativeSiwcBridge?.inject()
                 checkStartupReady()
                 applyImmersiveUi()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
