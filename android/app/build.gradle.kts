@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.aevren.xy"
+        applicationId = "com.aevren.xy.gpt"
         minSdk = 26
         targetSdk = 35
 
