@@ -54,7 +54,7 @@ class NativeSiwcBridge(
     private fun authorizedPage() = web.url?.let {
         runCatching {
             val u = Uri.parse(it)
-            u.scheme == "https" && u.host == "tusumy.github.io" &&
+            u.scheme == "https" && u.host == "appassets.androidplatform.net" &&
                 (u.path == "/aevren-xy/" || u.path == "/aevren-xy" || u.path?.startsWith("/aevren-xy/") == true)
         }.getOrDefault(false)
     } == true
