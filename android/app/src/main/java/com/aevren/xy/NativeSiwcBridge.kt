@@ -49,6 +49,7 @@ class NativeSiwcBridge(
     private val resource = "https://api.openai.com/v1"
     private val scope = "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
     private val lock = Any()
+    @Volatile private var enabledForPage = false
 
     private fun authorizedPage() = web.url?.let {
         runCatching {
@@ -59,14 +60,17 @@ class NativeSiwcBridge(
     } == true
 
     /** Invoked after the published page has loaded, never in external pages. */
+    fun suspendForNavigation() { enabledForPage = false }
+
     fun inject() {
-        if (!authorizedPage()) return
+        enabledForPage = authorizedPage()
+        if (!enabledForPage) return
         web.evaluateJavascript("window.xySiwcNativeReady && window.xySiwcNativeReady(${JSONObject.quote(capability)});", null)
     }
 
     @JavascriptInterface
     fun request(id: String, secret: String, action: String, raw: String) {
-        if (secret != capability || !authorizedPage() || id.length !in 1..100) return
+        if (secret != capability || !enabledForPage || id.length !in 1..100) return
         Thread {
             try {
                 val params = JSONObject(raw.ifBlank { "{}" })
@@ -88,7 +92,7 @@ class NativeSiwcBridge(
 
     private fun respond(id: String, data: JSONObject) {
         activity.runOnUiThread {
-            if (authorizedPage()) web.evaluateJavascript(
+            if (enabledForPage && authorizedPage()) web.evaluateJavascript(
                 "window.xySiwcNativeResolve && window.xySiwcNativeResolve(${JSONObject.quote(id)},${JSONObject.quote(data.toString())});",
                 null
             )
